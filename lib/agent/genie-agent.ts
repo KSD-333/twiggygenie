@@ -1,0 +1,534 @@
+import { createGroq } from '@ai-sdk/groq'
+import { generateText, stepCountIs, streamText, tool, type ModelMessage } from 'ai'
+import { z } from 'zod'
+
+import { getDb, type DbClient } from '@/db'
+import {
+  callMcpTool,
+  createInProcessMcpSession,
+} from '@/lib/mcp/in-process-client'
+import {
+  addToCartInputShape,
+  cancelOrderInputShape,
+  getMenuInputShape,
+  placeOrderInputShape,
+  previewOrderInputShape,
+  searchRestaurantsInputShape,
+  trackOrderInputShape,
+  updateCartItemInputShape,
+} from '@/lib/mcp/schemas'
+import { getProfile } from '@/lib/services/auth-service'
+import type { CartDto } from '@/lib/services/cart-service'
+import type { OrderDto, OrderPreviewDto } from '@/lib/services/order-service'
+import type { SearchRestaurantsResponse } from '@/lib/services/catalog-service'
+
+import { checkGeniePlaceOrderGate } from './confirmation-gate'
+import { buildGenieSystemPrompt } from './system-prompt'
+
+export interface GenieChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface ToolTraceRecord {
+  id: string
+  name: string
+  label: string
+  status: 'success' | 'error'
+  durationMs: number
+  input: Record<string, unknown>
+  output?: Record<string, unknown>
+  error?: string
+}
+
+export type GenieStreamEvent =
+  | {
+      type: 'tool_start'
+      id: string
+      name: string
+      label: string
+      input: Record<string, unknown>
+    }
+  | {
+      type: 'tool_end'
+      id: string
+      name: string
+      status: 'success' | 'error'
+      durationMs: number
+      output?: Record<string, unknown>
+      error?: string
+    }
+  | { type: 'text_delta'; delta: string }
+  | { type: 'cart_updated'; cart: CartDto }
+  | { type: 'search_results'; result: SearchRestaurantsResponse }
+  | { type: 'order_preview'; preview: OrderPreviewDto }
+  | { type: 'order_placed'; order: OrderDto }
+  | { type: 'blocked'; error: Record<string, unknown> }
+  | { type: 'suggestions'; suggestions: string[] }
+  | { type: 'error'; message: string }
+  | { type: 'done' }
+
+const TOOL_LABELS: Record<string, string> = {
+  search_restaurants: 'Searching restaurants',
+  get_menu: 'Reading menu',
+  add_to_cart: 'Adding to cart',
+  update_cart_item: 'Updating cart item',
+  view_cart: 'Checking cart',
+  preview_order: 'Building order preview',
+  place_order: 'Placing order',
+  track_order: 'Tracking order',
+  cancel_order: 'Cancelling order',
+}
+
+export function getGroqModel() {
+  const apiKey = process.env.GROQ_API_KEY?.trim()
+  if (!apiKey) {
+    return null
+  }
+  const groq = createGroq({ apiKey })
+  const modelId = process.env.GROQ_MODEL?.trim() || 'llama-3.3-70b-versatile'
+  return {
+    model: groq(modelId),
+    modelId,
+  }
+}
+
+export interface GenieTurnOptions {
+  userId: string
+  messages: GenieChatMessage[]
+  db?: DbClient
+  now?: Date
+  onEvent?: (event: GenieStreamEvent) => void
+  maxSteps?: number
+  modelOverride?: Parameters<typeof streamText>[0]['model']
+}
+
+function latestUserMessageText(messages: GenieChatMessage[]): string {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    if (messages[i].role === 'user') return messages[i].content
+  }
+  return ''
+}
+
+function buildSuggestionsFromTrace(trace: ToolTraceRecord[]): string[] {
+  const used = new Set(trace.map((t) => t.name))
+  if (used.has('place_order')) {
+    return ['Track my order', 'Show something spicy under ₹300', 'Show Jain dishes']
+  }
+  if (used.has('preview_order')) {
+    return ['Yes, place my order', 'Make it two instead', 'Cancel preview']
+  }
+  if (used.has('add_to_cart') || used.has('update_cart_item')) {
+    return ['Preview my cart', 'Make it two', 'Show something less spicy']
+  }
+  if (used.has('search_restaurants') || used.has('get_menu')) {
+    return ['Add the top rated safe dish', 'Preview my cart', 'Show faster options']
+  }
+  return [
+    'Spicy veg under ₹300 in 30 min',
+    'Show Jain-friendly dishes',
+    'Preview my cart',
+  ]
+}
+
+async function buildMcpAiTools(params: {
+  db: DbClient
+  userId: string
+  turnStartedAt: Date
+  latestUserText: string
+  mcpClient: Awaited<ReturnType<typeof createInProcessMcpSession>>['client']
+  trace: ToolTraceRecord[]
+  emit: (event: GenieStreamEvent) => void
+}) {
+  let callCounter = 0
+  let previewedThisTurn = false
+
+  async function invokeGatedTool(
+    name: string,
+    args: Record<string, unknown>
+  ): Promise<Record<string, unknown>> {
+    callCounter += 1
+    const id = `call-${callCounter}`
+    const label = TOOL_LABELS[name] ?? name
+    const started = Date.now()
+
+    params.emit({ type: 'tool_start', id, name, label, input: args })
+
+    try {
+      // HARD SERVER-SIDE CONFIRMATION GATE for place_order
+      if (name === 'place_order') {
+        const confirmationId =
+          typeof args.confirmation_id === 'string' ? args.confirmation_id : ''
+        const gate = await checkGeniePlaceOrderGate({
+          db: params.db,
+          userId: params.userId,
+          confirmationId,
+          latestUserText: params.latestUserText,
+          turnStartedAt: params.turnStartedAt,
+          previewedThisTurn,
+        })
+        if (!gate.allowed) {
+          const durationMs = Date.now() - started
+          const errPayload = {
+            error: {
+              code: 'CONFIRMATION_GATE_BLOCKED',
+              message: gate.reason,
+            },
+          }
+          params.trace.push({
+            id,
+            name,
+            label,
+            status: 'error',
+            durationMs,
+            input: args,
+            error: gate.reason,
+          })
+          params.emit({
+            type: 'tool_end',
+            id,
+            name,
+            status: 'error',
+            durationMs,
+            error: gate.reason,
+          })
+          return errPayload
+        }
+      }
+
+      const outcome = await callMcpTool(params.mcpClient, name, args)
+      const durationMs = Date.now() - started
+
+      if (outcome.isError) {
+        const errObj = outcome.payload.error as
+          | { code?: string; message?: string; details?: Record<string, unknown> }
+          | undefined
+        const errorMsg = errObj?.message ?? 'Tool call failed.'
+
+        params.trace.push({
+          id,
+          name,
+          label,
+          status: 'error',
+          durationMs,
+          input: args,
+          output: outcome.payload,
+          error: errorMsg,
+        })
+        params.emit({
+          type: 'tool_end',
+          id,
+          name,
+          status: 'error',
+          durationMs,
+          output: outcome.payload,
+          error: errorMsg,
+        })
+        if (errObj?.code === 'GUARDRAIL_BLOCKED') {
+          params.emit({ type: 'blocked', error: outcome.payload })
+        }
+        return outcome.payload
+      }
+
+      params.trace.push({
+        id,
+        name,
+        label,
+        status: 'success',
+        durationMs,
+        input: args,
+        output: outcome.payload,
+      })
+      params.emit({
+        type: 'tool_end',
+        id,
+        name,
+        status: 'success',
+        durationMs,
+        output: outcome.payload,
+      })
+
+      if (name === 'search_restaurants') {
+        params.emit({
+          type: 'search_results',
+          result: outcome.payload as unknown as SearchRestaurantsResponse,
+        })
+      } else if (
+        name === 'add_to_cart' ||
+        name === 'update_cart_item' ||
+        name === 'view_cart'
+      ) {
+        params.emit({
+          type: 'cart_updated',
+          cart: outcome.payload as unknown as CartDto,
+        })
+      } else if (name === 'preview_order') {
+        previewedThisTurn = true
+        params.emit({
+          type: 'order_preview',
+          preview: outcome.payload as unknown as OrderPreviewDto,
+        })
+      } else if (name === 'place_order') {
+        params.emit({
+          type: 'order_placed',
+          order: outcome.payload as unknown as OrderDto,
+        })
+      }
+
+      return outcome.payload
+    } catch (error) {
+      const durationMs = Date.now() - started
+      const message =
+        error instanceof Error ? error.message : 'Unexpected tool error.'
+      params.trace.push({
+        id,
+        name,
+        label,
+        status: 'error',
+        durationMs,
+        input: args,
+        error: message,
+      })
+      params.emit({
+        type: 'tool_end',
+        id,
+        name,
+        status: 'error',
+        durationMs,
+        error: message,
+      })
+      return { error: { code: 'TOOL_ERROR', message } }
+    }
+  }
+
+  return {
+    search_restaurants: tool({
+      description:
+        'Search restaurants in the user’s city (or a specified city) with filters for cuisine (cuisine field, never name), diet, allergens, price, spice level, rating, ETA, and open status.',
+      inputSchema: z.object(searchRestaurantsInputShape),
+      execute: async (args) =>
+        invokeGatedTool('search_restaurants', args as Record<string, unknown>),
+    }),
+    get_menu: tool({
+      description:
+        'Fetch menu dishes for a restaurant by ID (e.g. R001) or exact name. Returns safeForUser and blockedReason per dish, and closeMatches if not found.',
+      inputSchema: z.object(getMenuInputShape),
+      execute: async (args) =>
+        invokeGatedTool('get_menu', args as Record<string, unknown>),
+    }),
+    add_to_cart: tool({
+      description:
+        'Add a dish to the user’s cart. Enforces open hours, diet, allergens (returns alternatives if blocked), and one restaurant per cart.',
+      inputSchema: z.object(addToCartInputShape),
+      execute: async (args) =>
+        invokeGatedTool('add_to_cart', args as Record<string, unknown>),
+    }),
+    update_cart_item: tool({
+      description:
+        'Update quantity of a dish in the cart. Quantity 0 removes the dish.',
+      inputSchema: z.object(updateCartItemInputShape),
+      execute: async (args) =>
+        invokeGatedTool('update_cart_item', args as Record<string, unknown>),
+    }),
+    view_cart: tool({
+      description:
+        'View the current cart, server-computed bill, ETA, budget status, and warnings.',
+      inputSchema: z.object({}),
+      execute: async () => invokeGatedTool('view_cart', {}),
+    }),
+    preview_order: tool({
+      description:
+        'Validate cart and issue a single-use confirmationId valid for 5 minutes. Always call this before ordering and wait for a new user message before calling place_order.',
+      inputSchema: z.object(previewOrderInputShape),
+      execute: async (args) =>
+        invokeGatedTool('preview_order', args as Record<string, unknown>),
+    }),
+    place_order: tool({
+      description:
+        'Place an order with a confirmation_id from an EARLIER turn’s preview_order after explicit user confirmation. Orders over ₹2,000 require acknowledge_high_value: true. Blocked in the same turn as preview_order.',
+      inputSchema: z.object(placeOrderInputShape),
+      execute: async (args) =>
+        invokeGatedTool('place_order', args as Record<string, unknown>),
+    }),
+    track_order: tool({
+      description: 'Track the live status and timeline of an order by UUID.',
+      inputSchema: z.object(trackOrderInputShape),
+      execute: async (args) =>
+        invokeGatedTool('track_order', args as Record<string, unknown>),
+    }),
+    cancel_order: tool({
+      description:
+        'Cancel an order by UUID (allowed only before PREPARING).',
+      inputSchema: z.object(cancelOrderInputShape),
+      execute: async (args) =>
+        invokeGatedTool('cancel_order', args as Record<string, unknown>),
+    }),
+  }
+}
+
+export async function streamGenieTurn(
+  options: GenieTurnOptions
+): Promise<{
+  text: string
+  trace: ToolTraceRecord[]
+  usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number }
+  modelId: string
+}> {
+  const db = options.db ?? getDb()
+  const turnStartedAt = options.now ?? new Date()
+  const emit = options.onEvent ?? (() => {})
+  const trace: ToolTraceRecord[] = []
+
+  const groqConfig = options.modelOverride ? null : getGroqModel()
+  const model = options.modelOverride ?? groqConfig?.model
+  const modelId = groqConfig?.modelId ?? 'custom'
+
+  if (!model) {
+    throw new Error(
+      'GROQ_API_KEY is not configured. Add GROQ_API_KEY to .env.local to chat with Twiggy Genie.'
+    )
+  }
+
+  const profile = await getProfile(db, options.userId)
+  const latestUserText = latestUserMessageText(options.messages)
+  const session = await createInProcessMcpSession({
+    userId: options.userId,
+    dbProvider: () => db,
+    nowProvider: () => turnStartedAt,
+  })
+
+  try {
+    const tools = await buildMcpAiTools({
+      db,
+      userId: options.userId,
+      turnStartedAt,
+      latestUserText,
+      mcpClient: session.client,
+      trace,
+      emit,
+    })
+
+    const modelMessages: ModelMessage[] = options.messages.map((m) => ({
+      role: m.role,
+      content: m.content,
+    }))
+
+    const result = streamText({
+      model,
+      system: buildGenieSystemPrompt(profile, turnStartedAt),
+      messages: modelMessages,
+      tools,
+      stopWhen: stepCountIs(options.maxSteps ?? 8),
+    })
+
+    let fullText = ''
+    for await (const part of result.fullStream) {
+      if (part.type === 'text-delta') {
+        const delta = (part as { text?: string; textDelta?: string }).text ??
+          (part as { text?: string; textDelta?: string }).textDelta ??
+          ''
+        if (delta) {
+          fullText += delta
+          emit({ type: 'text_delta', delta })
+        }
+      }
+    }
+
+    let usage:
+      | { inputTokens?: number; outputTokens?: number; totalTokens?: number }
+      | undefined
+    try {
+      const resolved = await result.usage
+      usage = {
+        inputTokens: resolved.inputTokens,
+        outputTokens: resolved.outputTokens,
+        totalTokens: resolved.totalTokens,
+      }
+    } catch {
+      usage = undefined
+    }
+    emit({
+      type: 'suggestions',
+      suggestions: buildSuggestionsFromTrace(trace),
+    })
+    emit({ type: 'done' })
+
+    return {
+      text: fullText,
+      trace,
+      modelId,
+      usage,
+    }
+  } finally {
+    await session.close()
+  }
+}
+
+export async function runGenieTurn(
+  options: Omit<GenieTurnOptions, 'onEvent'>
+): Promise<{
+  text: string
+  trace: ToolTraceRecord[]
+  usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number }
+  modelId: string
+}> {
+  const db = options.db ?? getDb()
+  const turnStartedAt = options.now ?? new Date()
+  const trace: ToolTraceRecord[] = []
+
+  const groqConfig = options.modelOverride ? null : getGroqModel()
+  const model = options.modelOverride ?? groqConfig?.model
+  const modelId = groqConfig?.modelId ?? 'custom'
+
+  if (!model) {
+    throw new Error('GROQ_API_KEY is not configured.')
+  }
+
+  const profile = await getProfile(db, options.userId)
+  const latestUserText = latestUserMessageText(options.messages)
+  const session = await createInProcessMcpSession({
+    userId: options.userId,
+    dbProvider: () => db,
+    nowProvider: () => turnStartedAt,
+  })
+
+  try {
+    const tools = await buildMcpAiTools({
+      db,
+      userId: options.userId,
+      turnStartedAt,
+      latestUserText,
+      mcpClient: session.client,
+      trace,
+      emit: () => {},
+    })
+
+    const modelMessages: ModelMessage[] = options.messages.map((m) => ({
+      role: m.role,
+      content: m.content,
+    }))
+
+    const result = await generateText({
+      model,
+      system: buildGenieSystemPrompt(profile, turnStartedAt),
+      messages: modelMessages,
+      tools,
+      stopWhen: stepCountIs(options.maxSteps ?? 8),
+    })
+
+    return {
+      text: result.text,
+      trace,
+      modelId,
+      usage: result.usage
+        ? {
+            inputTokens: result.usage.inputTokens,
+            outputTokens: result.usage.outputTokens,
+            totalTokens: result.usage.totalTokens,
+          }
+        : undefined,
+    }
+  } finally {
+    await session.close()
+  }
+}
