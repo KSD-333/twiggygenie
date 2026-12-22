@@ -187,7 +187,7 @@ async function main() {
     await seedCatalog(db)
   }
 
-  const modelId = process.env.GROQ_MODEL?.trim() || 'llama-3.3-70b-versatile'
+  const modelId = process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-120b'
   console.log(
     `Running ${intents.length} intents on ${modelId} (${dbMode}), fixed clock ${FIXED_CLOCK.toISOString()}...`
   )

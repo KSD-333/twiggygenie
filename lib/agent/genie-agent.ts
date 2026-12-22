@@ -86,7 +86,7 @@ export function getGroqModel() {
     return null
   }
   const groq = createGroq({ apiKey })
-  const modelId = process.env.GROQ_MODEL?.trim() || 'llama-3.3-70b-versatile'
+  const modelId = process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-120b'
   return {
     model: groq(modelId),
     modelId,
@@ -422,16 +422,37 @@ export async function streamGenieTurn(
     })
 
     let fullText = ''
+    let streamErrorMessage: string | null = null
     for await (const part of result.fullStream) {
       if (part.type === 'text-delta') {
-        const delta = (part as { text?: string; textDelta?: string }).text ??
+        const delta =
+          (part as { text?: string; textDelta?: string }).text ??
           (part as { text?: string; textDelta?: string }).textDelta ??
           ''
         if (delta) {
           fullText += delta
           emit({ type: 'text_delta', delta })
         }
+      } else if (part.type === 'error') {
+        const rawErr = (part as { error?: unknown }).error
+        const msg =
+          rawErr instanceof Error
+            ? rawErr.message
+            : typeof rawErr === 'string'
+              ? rawErr
+              : 'The AI model returned an error while replying.'
+        streamErrorMessage = msg
+        console.error('[genie] stream error part:', msg)
       }
+    }
+
+    if (streamErrorMessage && !fullText) {
+      emit({ type: 'error', message: streamErrorMessage })
+    } else if (!fullText.trim() && trace.length === 0) {
+      emit({
+        type: 'error',
+        message: 'Twiggy Genie returned an empty response. Please try again.',
+      })
     }
 
     let usage:
