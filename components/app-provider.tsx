@@ -118,6 +118,66 @@ export interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | undefined>(undefined)
 
+const CHAT_STORAGE_KEY = 'twiggy_genie_chat_state'
+const CHAT_IDLE_TTL_MS = 30 * 60 * 1000 // 30 minutes idle -> fresh chat
+
+interface PersistedChatState {
+  email: string
+  messages: ChatMessage[]
+  previews: Record<string, OrderPreview>
+  suggestions: string[]
+  updatedAt: number
+}
+
+function readPersistedChat(email: string): PersistedChatState | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.sessionStorage.getItem(CHAT_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as PersistedChatState
+    if (
+      parsed.email !== email ||
+      !Array.isArray(parsed.messages) ||
+      parsed.messages.length === 0 ||
+      typeof parsed.updatedAt !== 'number' ||
+      Date.now() - parsed.updatedAt > CHAT_IDLE_TTL_MS
+    ) {
+      window.sessionStorage.removeItem(CHAT_STORAGE_KEY)
+      return null
+    }
+    return {
+      ...parsed,
+      messages: parsed.messages.map((m) => ({
+        ...m,
+        status: 'complete',
+        parts: m.parts.map((p) =>
+          p.type === 'text' && p.streaming ? { ...p, streaming: false } : p
+        ),
+      })),
+    }
+  } catch {
+    return null
+  }
+}
+
+function writePersistedChat(state: PersistedChatState): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(state))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function clearPersistedChat(): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.removeItem(CHAT_STORAGE_KEY)
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 let idCounter = 0
 function nextId(prefix: string): string {
   idCounter += 1
@@ -239,10 +299,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       setProfile(loadedProfile)
       setAuthStatus('authenticated')
-      setMessages((prev) =>
-        prev.length === 0 ? [buildGreetingMessage(loadedProfile.name)] : prev
-      )
-      setSuggestions((prev) => (prev.length === 0 ? STARTER_CHIPS.slice(0, 3) : prev))
+      setMessages((prev) => {
+        if (prev.length > 0) return prev
+        const restored = readPersistedChat(loadedProfile.email)
+        if (restored) {
+          setPreviews(restored.previews ?? {})
+          setSuggestions(
+            restored.suggestions?.length > 0
+              ? restored.suggestions
+              : STARTER_CHIPS.slice(0, 3)
+          )
+          return restored.messages
+        }
+        setSuggestions(STARTER_CHIPS.slice(0, 3))
+        return [buildGreetingMessage(loadedProfile.name)]
+      })
 
       const [cartRes, ordersRes, tokensRes] = await Promise.all([
         fetch('/api/cart', { cache: 'no-store' }),
@@ -269,6 +340,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refreshSession()
   }, [refreshSession])
+
+  // Persist active chat in sessionStorage so navigating /chat <-> /orders <-> /profile
+  // (or refreshing) keeps the conversation intact, while closing the tab/window or
+  // leaving it idle for 30 minutes automatically starts a fresh chat.
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !profile.email) return
+    if (messages.length === 0) return
+    writePersistedChat({
+      email: profile.email,
+      messages,
+      previews,
+      suggestions,
+      updatedAt: Date.now(),
+    })
+  }, [authStatus, profile.email, messages, previews, suggestions])
 
   // Poll live order status every 15s while there are active orders (serverless timestamp-derived status).
   const activeOrders = useMemo(
@@ -306,6 +392,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   async function logout() {
     await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
+    clearPersistedChat()
     setAuthStatus('unauthenticated')
     setProfile(EMPTY_PROFILE)
     setToken(null)
@@ -849,10 +936,46 @@ export function AppProvider({ children }: { children: ReactNode }) {
               .slice(0, 6)
 
             if (dishes.length > 0) {
-              patchMessage(assistantMessageId, (m) => ({
-                ...m,
-                parts: [...m.parts, { type: 'dishes', dishes }],
-              }))
+              patchMessage(assistantMessageId, (m) => {
+                const withoutOld = m.parts.filter((p) => p.type !== 'dishes')
+                return {
+                  ...m,
+                  parts: [...withoutOld, { type: 'dishes', dishes }],
+                }
+              })
+            }
+          } else if (event.type === 'menu_results') {
+            const safeMenuDishes = event.result.dishes.filter(
+              (d) => d.safeForUser
+            )
+            const source =
+              safeMenuDishes.length > 0 ? safeMenuDishes : event.result.dishes
+            const dishes: Dish[] = source.slice(0, 6).map((d) =>
+              mapDishToUi({
+                id: d.id,
+                name: d.name,
+                restaurantId: event.result.restaurant.id,
+                restaurantName: event.result.restaurant.name,
+                price: d.price,
+                vegType: d.vegType,
+                jainFriendly: d.jainFriendly,
+                spiceLevel: d.spiceLevel,
+                allergens: d.allergens,
+                etaMinutes: d.etaMinutes,
+                rating: d.rating,
+              })
+            )
+
+            if (dishes.length > 0) {
+              patchMessage(assistantMessageId, (m) => {
+                // Replace any earlier search_results cards so the user always sees
+                // the exact filtered menu dishes the assistant is describing.
+                const withoutOld = m.parts.filter((p) => p.type !== 'dishes')
+                return {
+                  ...m,
+                  parts: [...withoutOld, { type: 'dishes', dishes }],
+                }
+              })
             }
           } else if (event.type === 'order_preview') {
             const uiPreview = mapPreviewDtoToUi(event.preview)
@@ -933,6 +1056,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     streamingRef.current = false
     setIsStreaming(false)
     confirmingRef.current.clear()
+    clearPersistedChat()
+    setPreviews({})
     setMessages([])
     setSuggestions([])
   }

@@ -27,7 +27,10 @@ import { getProfile } from '@/lib/services/auth-service'
 import { buildBill } from '@/lib/pricing'
 import type { CartDto } from '@/lib/services/cart-service'
 import type { OrderDto, OrderPreviewDto } from '@/lib/services/order-service'
-import type { SearchRestaurantsResponse } from '@/lib/services/catalog-service'
+import type {
+  GetMenuResponse,
+  SearchRestaurantsResponse,
+} from '@/lib/services/catalog-service'
 
 import { checkGeniePlaceOrderGate } from './confirmation-gate'
 import { buildGenieSystemPrompt } from './system-prompt'
@@ -68,6 +71,7 @@ export type GenieStreamEvent =
   | { type: 'text_delta'; delta: string }
   | { type: 'cart_updated'; cart: CartDto }
   | { type: 'search_results'; result: SearchRestaurantsResponse }
+  | { type: 'menu_results'; result: GetMenuResponse }
   | { type: 'order_preview'; preview: OrderPreviewDto }
   | { type: 'order_placed'; order: OrderDto }
   | { type: 'blocked'; error: Record<string, unknown> }
@@ -339,6 +343,11 @@ async function buildMcpAiTools(params: {
         params.emit({
           type: 'search_results',
           result: outcome.payload as unknown as SearchRestaurantsResponse,
+        })
+      } else if (name === 'get_menu') {
+        params.emit({
+          type: 'menu_results',
+          result: outcome.payload as unknown as GetMenuResponse,
         })
       } else if (
         name === 'add_to_cart' ||

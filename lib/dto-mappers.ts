@@ -85,7 +85,23 @@ export function getDishImageUrl(
     return '/dishes/chettinad-chicken.webp'
   }
   if (n.includes('egg') || vegType === 'egg') return '/dishes/egg-bhurji.webp'
-  if (n.includes('jain')) return '/dishes/jain-thali.webp'
+  if (
+    jainFriendly ||
+    n.includes('jain') ||
+    n.includes('salad') ||
+    n.includes('sprout') ||
+    n.includes('quinoa') ||
+    n.includes('millet') ||
+    n.includes('khichdi') ||
+    n.includes('chaat') ||
+    n.includes('thali') ||
+    n.includes('dosa') ||
+    n.includes('idli') ||
+    n.includes('upma') ||
+    n.includes('vada')
+  ) {
+    return '/dishes/jain-thali.webp'
+  }
   if (n.includes('paneer') || n.includes('tikka')) return '/dishes/paneer-tikka-masala.webp'
   if (n.includes('dal')) return '/dishes/dal-makhani.webp'
   if (n.includes('naan') || n.includes('roti') || n.includes('paratha') || n.includes('kulcha')) {
