@@ -258,9 +258,15 @@ async function main() {
                   { role: 'user', content: intent.text },
                   {
                     role: 'assistant',
-                    content:
-                      turn1Text ||
-                      'Here is your order preview. Please confirm to place the order.',
+                    content: (() => {
+                      const pending = stateAfterTurn1.pendingConfirmations[0]
+                      const base =
+                        turn1Text ||
+                        'Here is your order preview. Please confirm to place the order.'
+                      return pending
+                        ? `${base}\n[Pending preview confirmation_id: ${pending.id}, total: ₹${pending.total}, requires_extra_confirmation: ${pending.requiresExtraConfirmation}]`
+                        : base
+                    })(),
                   },
                   {
                     role: 'user',

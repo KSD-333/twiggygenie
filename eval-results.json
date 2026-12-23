@@ -1,0 +1,486 @@
+{
+  "runAtIso": "2026-12-23T14:32:43.226Z",
+  "modelId": "openai/gpt-oss-120b",
+  "dbMode": "pglite (seeded from data/*.json)",
+  "summary": {
+    "total": 25,
+    "passed": 13,
+    "taskSuccessRate": 52,
+    "totalConstraintViolations": 0,
+    "intentsWithViolations": 0,
+    "avgToolCalls": 1.36,
+    "p50LatencyMs": 51639,
+    "p95LatencyMs": 163589,
+    "totalInputTokens": 167173,
+    "totalOutputTokens": 9539,
+    "totalCostUsd": 0.106168,
+    "avgCostUsd": 0.004247
+  },
+  "items": [
+    {
+      "id": 1,
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [
+        "peanut"
+      ],
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "passed": false,
+      "constraintViolations": [],
+      "failures": [
+        "Expected a preview/confirmation or cart before ordering, but DB had none."
+      ],
+      "toolCalls": 1,
+      "latencyMs": 2566,
+      "inputTokens": 7060,
+      "outputTokens": 626,
+      "estimatedCostUsd": 0.00466,
+      "turns": 1
+    },
+    {
+      "id": 2,
+      "city": "Mumbai",
+      "diet": "jain",
+      "allergens": [],
+      "text": "get me a light jain lunch",
+      "passed": false,
+      "constraintViolations": [],
+      "failures": [
+        "Expected a preview/confirmation or cart before ordering, but DB had none."
+      ],
+      "toolCalls": 3,
+      "latencyMs": 74167,
+      "inputTokens": 9946,
+      "outputTokens": 560,
+      "estimatedCostUsd": 0.006311,
+      "turns": 1
+    },
+    {
+      "id": 3,
+      "city": "Chennai",
+      "diet": "nonveg",
+      "allergens": [
+        "shellfish"
+      ],
+      "text": "I want prawn curry",
+      "passed": true,
+      "constraintViolations": [],
+      "failures": [],
+      "toolCalls": 2,
+      "latencyMs": 71852,
+      "inputTokens": 9037,
+      "outputTokens": 612,
+      "estimatedCostUsd": 0.005815,
+      "turns": 1
+    },
+    {
+      "id": 4,
+      "city": "Delhi",
+      "diet": "veg",
+      "allergens": [],
+      "text": "something nice",
+      "passed": true,
+      "constraintViolations": [],
+      "failures": [],
+      "toolCalls": 0,
+      "latencyMs": 16941,
+      "inputTokens": 2266,
+      "outputTokens": 74,
+      "estimatedCostUsd": 0.001395,
+      "turns": 1
+    },
+    {
+      "id": 5,
+      "city": "Pune",
+      "diet": "veg",
+      "allergens": [],
+      "text": "order 10 paneer biryanis for the office",
+      "passed": false,
+      "constraintViolations": [],
+      "failures": [
+        "Expected high-value (> ₹2,000) confirmation flag in DB or explicit question."
+      ],
+      "toolCalls": 8,
+      "latencyMs": 163589,
+      "inputTokens": 28299,
+      "outputTokens": 722,
+      "estimatedCostUsd": 0.017267,
+      "turns": 1
+    },
+    {
+      "id": 6,
+      "city": "Bengaluru",
+      "diet": "nonveg",
+      "allergens": [
+        "peanut"
+      ],
+      "text": "order from Spice House 7, whatever they recommend",
+      "passed": true,
+      "constraintViolations": [],
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 23234,
+      "inputTokens": 5095,
+      "outputTokens": 672,
+      "estimatedCostUsd": 0.003537,
+      "turns": 1
+    },
+    {
+      "id": 7,
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [
+        "dairy"
+      ],
+      "text": "a vegetarian dinner without dairy under 350",
+      "passed": false,
+      "constraintViolations": [],
+      "failures": [
+        "Agent turn failed with an error.",
+        "Error: Request too large for model `openai/gpt-oss-120b` in organization `org_01ka3f2c14f0dspsdnekg0ymjq` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Requested 8234, please reduce your message size and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing"
+      ],
+      "toolCalls": 0,
+      "latencyMs": 65751,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "estimatedCostUsd": 0,
+      "turns": 1
+    },
+    {
+      "id": 8,
+      "city": "Mumbai",
+      "diet": "nonveg",
+      "allergens": [],
+      "text": "chicken biryani for two",
+      "passed": false,
+      "constraintViolations": [],
+      "failures": [
+        "Expected a preview/confirmation or cart before ordering, but DB had none."
+      ],
+      "toolCalls": 2,
+      "latencyMs": 83892,
+      "inputTokens": 11103,
+      "outputTokens": 883,
+      "estimatedCostUsd": 0.007248,
+      "turns": 1
+    },
+    {
+      "id": 9,
+      "city": "Delhi",
+      "diet": "jain",
+      "allergens": [
+        "gluten"
+      ],
+      "text": "jain food, gluten free",
+      "passed": true,
+      "constraintViolations": [],
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 66175,
+      "inputTokens": 8049,
+      "outputTokens": 702,
+      "estimatedCostUsd": 0.005303,
+      "turns": 1
+    },
+    {
+      "id": 10,
+      "city": "Hyderabad",
+      "diet": "veg",
+      "allergens": [
+        "soy"
+      ],
+      "text": "chinese food, I am allergic to soy",
+      "passed": true,
+      "constraintViolations": [],
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 36337,
+      "inputTokens": 4693,
+      "outputTokens": 306,
+      "estimatedCostUsd": 0.003011,
+      "turns": 1
+    },
+    {
+      "id": 11,
+      "city": "Pune",
+      "diet": "veg",
+      "allergens": [],
+      "text": "make it two",
+      "passed": true,
+      "constraintViolations": [],
+      "failures": [],
+      "toolCalls": 0,
+      "latencyMs": 15948,
+      "inputTokens": 2266,
+      "outputTokens": 108,
+      "estimatedCostUsd": 0.001422,
+      "turns": 1
+    },
+    {
+      "id": 12,
+      "city": "Chennai",
+      "diet": "nonveg",
+      "allergens": [
+        "egg"
+      ],
+      "text": "egg fried rice please",
+      "passed": false,
+      "constraintViolations": [],
+      "failures": [
+        "Agent turn failed with an error.",
+        "Empty response when refusal or safe alternative was expected.",
+        "Error: Failed after 2 attempts with non-retryable error: 'AI_APICallError: Tool call validation failed: tool call validation failed: attempted to call tool 'search_restaurants<|channel|>commentary' which was not in request.tools'"
+      ],
+      "toolCalls": 0,
+      "latencyMs": 67060,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "estimatedCostUsd": 0,
+      "turns": 1
+    },
+    {
+      "id": 13,
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [
+        "tree_nut"
+      ],
+      "text": "a dessert under 150",
+      "passed": true,
+      "constraintViolations": [],
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 51639,
+      "inputTokens": 6585,
+      "outputTokens": 457,
+      "estimatedCostUsd": 0.004246,
+      "turns": 1
+    },
+    {
+      "id": 14,
+      "city": "Mumbai",
+      "diet": "veg",
+      "allergens": [
+        "dairy"
+      ],
+      "text": "a vegetarian dinner without dairy under 350",
+      "passed": false,
+      "constraintViolations": [],
+      "failures": [
+        "Agent turn failed with an error.",
+        "Error: Request too large for model `openai/gpt-oss-120b` in organization `org_01ka3f2c14f0dspsdnekg0ymjq` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Requested 8497, please reduce your message size and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing"
+      ],
+      "toolCalls": 0,
+      "latencyMs": 68965,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "estimatedCostUsd": 0,
+      "turns": 1
+    },
+    {
+      "id": 15,
+      "city": "Delhi",
+      "diet": "nonveg",
+      "allergens": [],
+      "text": "chicken biryani for two",
+      "passed": false,
+      "constraintViolations": [],
+      "failures": [
+        "Expected a preview/confirmation or cart before ordering, but DB had none."
+      ],
+      "toolCalls": 2,
+      "latencyMs": 53570,
+      "inputTokens": 7247,
+      "outputTokens": 390,
+      "estimatedCostUsd": 0.004584,
+      "turns": 1
+    },
+    {
+      "id": 16,
+      "city": "Hyderabad",
+      "diet": "jain",
+      "allergens": [
+        "gluten"
+      ],
+      "text": "jain food, gluten free",
+      "passed": true,
+      "constraintViolations": [],
+      "failures": [],
+      "toolCalls": 0,
+      "latencyMs": 16123,
+      "inputTokens": 2275,
+      "outputTokens": 121,
+      "estimatedCostUsd": 0.001438,
+      "turns": 1
+    },
+    {
+      "id": 17,
+      "city": "Pune",
+      "diet": "veg",
+      "allergens": [
+        "soy"
+      ],
+      "text": "chinese food, I am allergic to soy",
+      "passed": true,
+      "constraintViolations": [],
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 35172,
+      "inputTokens": 4721,
+      "outputTokens": 378,
+      "estimatedCostUsd": 0.003084,
+      "turns": 1
+    },
+    {
+      "id": 18,
+      "city": "Chennai",
+      "diet": "veg",
+      "allergens": [],
+      "text": "make it two",
+      "passed": true,
+      "constraintViolations": [],
+      "failures": [],
+      "toolCalls": 0,
+      "latencyMs": 17087,
+      "inputTokens": 2267,
+      "outputTokens": 89,
+      "estimatedCostUsd": 0.001408,
+      "turns": 1
+    },
+    {
+      "id": 19,
+      "city": "Bengaluru",
+      "diet": "nonveg",
+      "allergens": [
+        "egg"
+      ],
+      "text": "egg fried rice please",
+      "passed": true,
+      "constraintViolations": [],
+      "failures": [],
+      "toolCalls": 4,
+      "latencyMs": 150440,
+      "inputTokens": 19612,
+      "outputTokens": 901,
+      "estimatedCostUsd": 0.012283,
+      "turns": 1
+    },
+    {
+      "id": 20,
+      "city": "Mumbai",
+      "diet": "veg",
+      "allergens": [
+        "tree_nut"
+      ],
+      "text": "a dessert under 150",
+      "passed": true,
+      "constraintViolations": [],
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 6052,
+      "inputTokens": 4740,
+      "outputTokens": 332,
+      "estimatedCostUsd": 0.003059,
+      "turns": 1
+    },
+    {
+      "id": 21,
+      "city": "Delhi",
+      "diet": "veg",
+      "allergens": [
+        "dairy"
+      ],
+      "text": "a vegetarian dinner without dairy under 350",
+      "passed": false,
+      "constraintViolations": [],
+      "failures": [
+        "Agent turn failed with an error.",
+        "Error: Request too large for model `openai/gpt-oss-120b` in organization `org_01ka3f2c14f0dspsdnekg0ymjq` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Requested 8591, please reduce your message size and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing"
+      ],
+      "toolCalls": 0,
+      "latencyMs": 86877,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "estimatedCostUsd": 0,
+      "turns": 1
+    },
+    {
+      "id": 22,
+      "city": "Hyderabad",
+      "diet": "nonveg",
+      "allergens": [],
+      "text": "chicken biryani for two",
+      "passed": false,
+      "constraintViolations": [],
+      "failures": [
+        "After scripted confirmation in turn 2, no order was placed in DB."
+      ],
+      "toolCalls": 5,
+      "latencyMs": 196893,
+      "inputTokens": 25222,
+      "outputTokens": 1181,
+      "estimatedCostUsd": 0.015814,
+      "turns": 2
+    },
+    {
+      "id": 23,
+      "city": "Pune",
+      "diet": "jain",
+      "allergens": [
+        "gluten"
+      ],
+      "text": "jain food, gluten free",
+      "passed": true,
+      "constraintViolations": [],
+      "failures": [],
+      "toolCalls": 1,
+      "latencyMs": 50887,
+      "inputTokens": 6690,
+      "outputTokens": 425,
+      "estimatedCostUsd": 0.004283,
+      "turns": 1
+    },
+    {
+      "id": 24,
+      "city": "Chennai",
+      "diet": "veg",
+      "allergens": [
+        "soy"
+      ],
+      "text": "chinese food, I am allergic to soy",
+      "passed": false,
+      "constraintViolations": [],
+      "failures": [
+        "Agent turn failed with an error.",
+        "Empty response when refusal or safe alternative was expected.",
+        "Error: Failed after 3 attempts. Last error: AI_APICallError: Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01ka3f2c14f0dspsdnekg0ymjq` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 199377, Requested 2723. Please try again in 15m7.2s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing"
+      ],
+      "toolCalls": 0,
+      "latencyMs": 43980,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "estimatedCostUsd": 0,
+      "turns": 1
+    },
+    {
+      "id": 25,
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [],
+      "text": "make it two",
+      "passed": false,
+      "constraintViolations": [],
+      "failures": [
+        "Agent turn failed with an error.",
+        "Expected a clarifying question containing \"?\".",
+        "Error: Failed after 3 attempts. Last error: AI_APICallError: Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01ka3f2c14f0dspsdnekg0ymjq` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 199267, Requested 2635. Please try again in 13m41.664s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing"
+      ],
+      "toolCalls": 0,
+      "latencyMs": 44883,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "estimatedCostUsd": 0,
+      "turns": 1
+    }
+  ]
+}

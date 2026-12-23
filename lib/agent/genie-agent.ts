@@ -103,6 +103,78 @@ export interface GenieTurnOptions {
   modelOverride?: Parameters<typeof streamText>[0]['model']
 }
 
+/**
+ * Compacts verbose MCP payloads before sending them back to the LLM to stay
+ * well within Groq TPM/TPD budgets while preserving full DTOs for the UI.
+ */
+function compactPayloadForLlm(
+  toolName: string,
+  payload: Record<string, unknown>
+): Record<string, unknown> {
+  if (toolName === 'search_restaurants') {
+    const restaurants = Array.isArray(payload.restaurants)
+      ? (payload.restaurants as Record<string, unknown>[])
+      : []
+    return {
+      city: payload.city,
+      count: payload.count,
+      restaurants: restaurants.slice(0, 5).map((r) => {
+        const sample = Array.isArray(r.sampleDishes)
+          ? (r.sampleDishes as Record<string, unknown>[])
+          : []
+        return {
+          id: r.id,
+          name: r.name,
+          cuisine: r.cuisine,
+          rating: r.rating,
+          isOpenNow: r.isOpenNow,
+          etaMinutes: r.etaMinutes,
+          minDishPrice: r.minDishPrice,
+          dishes: sample.slice(0, 3).map((d) => ({
+            id: d.id,
+            name: d.name,
+            price: d.price,
+            veg: d.vegType,
+            jain: d.jainFriendly,
+            spice: d.spiceLevel,
+            eta: d.etaMinutes,
+          })),
+        }
+      }),
+      ...(payload.closeMatches ? { closeMatches: payload.closeMatches } : {}),
+    }
+  }
+
+  if (toolName === 'get_menu') {
+    const r = (payload.restaurant ?? {}) as Record<string, unknown>
+    const dishes = Array.isArray(payload.dishes)
+      ? (payload.dishes as Record<string, unknown>[])
+      : []
+    return {
+      restaurant: {
+        id: r.id,
+        name: r.name,
+        cuisine: r.cuisine,
+        rating: r.rating,
+        isOpenNow: r.isOpenNow,
+        closedReason: r.closedReason,
+      },
+      dishes: dishes.slice(0, 12).map((d) => ({
+        id: d.id,
+        name: d.name,
+        price: d.price,
+        veg: d.vegType,
+        jain: d.jainFriendly,
+        spice: d.spiceLevel,
+        eta: d.etaMinutes,
+        safe: d.safeForUser,
+        ...(d.blockedReason ? { blocked: d.blockedReason } : {}),
+      })),
+    }
+  }
+
+  return payload
+}
 function latestUserMessageText(messages: GenieChatMessage[]): string {
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     if (messages[i].role === 'user') return messages[i].content
@@ -227,7 +299,7 @@ async function buildMcpAiTools(params: {
         if (errObj?.code === 'GUARDRAIL_BLOCKED') {
           params.emit({ type: 'blocked', error: outcome.payload })
         }
-        return outcome.payload
+        return compactPayloadForLlm(name, outcome.payload)
       }
 
       params.trace.push({
@@ -275,7 +347,7 @@ async function buildMcpAiTools(params: {
         })
       }
 
-      return outcome.payload
+      return compactPayloadForLlm(name, outcome.payload)
     } catch (error) {
       const durationMs = Date.now() - started
       const message =
