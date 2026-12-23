@@ -10,6 +10,13 @@ import {
 } from '@/lib/agent/confirmation-gate'
 import { buildGenieSystemPrompt } from '@/lib/agent/system-prompt'
 import {
+  getGroqApiKeys,
+  markGroqKeyRateLimited,
+  parseRetryAfterMs,
+  resetGroqKeyPool,
+  selectGroqApiKey,
+} from '@/lib/agent/groq-keys'
+import {
   getDishImageUrl,
   mapCartDtoToLines,
   mapOrderDtoToUi,
@@ -238,9 +245,13 @@ describe('Phase 4 — Genie confirmation gate, MCP client bridge, and /api/chat 
     )
     expect(unauth.status).toBe(401)
 
-    // /api/chat returns clean 503 when GROQ_API_KEY is unset
+    // /api/chat returns clean 503 when no Groq keys are configured
     const prevKey = process.env.GROQ_API_KEY
+    const prevKeys = process.env.GROQ_API_KEYS
+    const prevKey2 = process.env.GROQ_API_KEY_2
     delete process.env.GROQ_API_KEY
+    delete process.env.GROQ_API_KEYS
+    delete process.env.GROQ_API_KEY_2
     try {
       const noKey = await chatPost(
         new Request('http://localhost:3000/api/chat', {
@@ -255,6 +266,8 @@ describe('Phase 4 — Genie confirmation gate, MCP client bridge, and /api/chat 
       expect(noKey.status).toBe(503)
     } finally {
       if (prevKey !== undefined) process.env.GROQ_API_KEY = prevKey
+      if (prevKeys !== undefined) process.env.GROQ_API_KEYS = prevKeys
+      if (prevKey2 !== undefined) process.env.GROQ_API_KEY_2 = prevKey2
     }
 
     // Verify preview & order DTO mappers produce valid UI shapes
@@ -292,5 +305,38 @@ describe('Phase 4 — Genie confirmation gate, MCP client bridge, and /api/chat 
     const uiOrder = mapOrderDtoToUi(orderDto)
     expect(uiOrder.id).toBe(orderDto.id)
     expect(uiOrder.status).toBe('PLACED')
+  })
+
+  it('rotates multiple Groq API keys and skips rate-limited keys during cooldown', () => {
+    resetGroqKeyPool()
+    const env = {
+      NODE_ENV: 'test',
+      GROQ_API_KEY: 'k1',
+      GROQ_API_KEY_2: 'k2',
+      GROQ_API_KEYS: 'k2, k3, k4',
+    } as NodeJS.ProcessEnv
+
+    const keys = getGroqApiKeys(env)
+    expect(keys).toEqual(['k2', 'k3', 'k4', 'k1'])
+
+    const t0 = 1_000_000
+    const first = selectGroqApiKey(env, t0)
+    expect(first?.apiKey).toBe('k2')
+
+    // Mark k2 and k3 as rate-limited
+    markGroqKeyRateLimited('k2', 60_000, t0)
+    markGroqKeyRateLimited('k3', 120_000, t0)
+
+    const next = selectGroqApiKey(env, t0 + 1000)
+    expect(next?.apiKey === 'k4' || next?.apiKey === 'k1').toBe(true)
+
+    // Parse retry-after windows cleanly
+    expect(
+      parseRetryAfterMs(new Error('tokens per day (TPD): Limit 200000'))
+    ).toBe(15 * 60_000)
+    expect(parseRetryAfterMs(new Error('Please try again in 2m10.5s.'))).toBe(
+      130_500
+    )
+    expect(parseRetryAfterMs(new Error('Please try again in 8.2s.'))).toBe(8200)
   })
 })

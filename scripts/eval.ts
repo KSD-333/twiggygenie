@@ -10,6 +10,7 @@ import { getDb, resetDb, schema, setTestDb, type DbClient } from '@/db'
 import { SCHEMA_SQL } from '@/db/migrate-sql'
 import { seedCatalog } from '@/db/seed'
 import { runGenieTurn } from '@/lib/agent/genie-agent'
+import { getGroqApiKeys } from '@/lib/agent/groq-keys'
 import { CITY_CENTRES, DEFAULT_BUDGET_INR } from '@/lib/constants'
 import {
   evaluateIntentResult,
@@ -150,12 +151,14 @@ async function snapshotDbState(
 }
 
 async function main() {
-  if (!process.env.GROQ_API_KEY?.trim()) {
+  const groqKeyCount = getGroqApiKeys().length
+  if (groqKeyCount === 0) {
     console.error(
-      'GROQ_API_KEY is required to run npm run eval. Set it in .env.local or your shell environment.'
+      'GROQ_API_KEY (or GROQ_API_KEYS) is required to run npm run eval. Set it in .env or your shell environment.'
     )
     process.exit(1)
   }
+  console.log(`Loaded ${groqKeyCount} Groq API key(s) with automatic rate-limit failover.`)
 
   const limitArg = Number(parseArg('--limit') ?? process.env.EVAL_LIMIT ?? '40')
   const limit = Number.isFinite(limitArg) && limitArg > 0 ? Math.floor(limitArg) : 40

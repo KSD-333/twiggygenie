@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import { getDb } from '@/db'
 import { streamGenieTurn, type GenieStreamEvent } from '@/lib/agent/genie-agent'
+import { hasGroqApiKey } from '@/lib/agent/groq-keys'
 import { requireAuthUser } from '@/lib/auth/session'
 import { toErrorResponse } from '@/lib/services/errors'
 
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
     const user = await requireAuthUser(request)
     const body = chatRequestSchema.parse(await request.json())
 
-    if (!process.env.GROQ_API_KEY?.trim()) {
+    if (!hasGroqApiKey()) {
       return NextResponse.json(
         {
           error: {

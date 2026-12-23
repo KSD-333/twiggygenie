@@ -1,8 +1,15 @@
-import { createGroq } from '@ai-sdk/groq'
 import { generateText, stepCountIs, streamText, tool, type ModelMessage } from 'ai'
 import { z } from 'zod'
 
 import { getDb, type DbClient } from '@/db'
+import { isRateLimitError } from '@/lib/eval/retry'
+import {
+  createGroqModelForKey,
+  getGroqApiKeys,
+  markGroqKeyRateLimited,
+  parseRetryAfterMs,
+  selectGroqApiKey,
+} from './groq-keys'
 import {
   callMcpTool,
   createInProcessMcpSession,
@@ -81,15 +88,15 @@ const TOOL_LABELS: Record<string, string> = {
 }
 
 export function getGroqModel() {
-  const apiKey = process.env.GROQ_API_KEY?.trim()
-  if (!apiKey) {
+  const picked = selectGroqApiKey()
+  if (!picked) {
     return null
   }
-  const groq = createGroq({ apiKey })
-  const modelId = process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-120b'
   return {
-    model: groq(modelId),
-    modelId,
+    ...createGroqModelForKey(picked.apiKey),
+    apiKey: picked.apiKey,
+    keyIndex: picked.index,
+    totalKeys: picked.total,
   }
 }
 
@@ -472,13 +479,10 @@ export async function streamGenieTurn(
   const emit = options.onEvent ?? (() => {})
   const trace: ToolTraceRecord[] = []
 
-  const groqConfig = options.modelOverride ? null : getGroqModel()
-  const model = options.modelOverride ?? groqConfig?.model
-  const modelId = groqConfig?.modelId ?? 'custom'
-
-  if (!model) {
+  const totalKeys = options.modelOverride ? 1 : getGroqApiKeys().length
+  if (!options.modelOverride && totalKeys === 0) {
     throw new Error(
-      'GROQ_API_KEY is not configured. Add GROQ_API_KEY to .env.local to chat with Twiggy Genie.'
+      'GROQ_API_KEY is not configured. Add GROQ_API_KEY (or GROQ_API_KEYS) to .env to chat with Twiggy Genie.'
     )
   }
 
@@ -506,37 +510,86 @@ export async function streamGenieTurn(
       content: m.content,
     }))
 
-    const result = streamText({
-      model,
-      system: buildGenieSystemPrompt(profile, turnStartedAt),
-      messages: modelMessages,
-      tools,
-      stopWhen: stepCountIs(options.maxSteps ?? 8),
-    })
-
+    const triedKeys = new Set<string>()
+    let modelId = 'custom'
     let fullText = ''
     let streamErrorMessage: string | null = null
-    for await (const part of result.fullStream) {
-      if (part.type === 'text-delta') {
-        const delta =
-          (part as { text?: string; textDelta?: string }).text ??
-          (part as { text?: string; textDelta?: string }).textDelta ??
-          ''
-        if (delta) {
-          fullText += delta
-          emit({ type: 'text_delta', delta })
+    let usage:
+      | { inputTokens?: number; outputTokens?: number; totalTokens?: number }
+      | undefined
+
+    for (let attempt = 0; attempt < Math.max(1, totalKeys); attempt += 1) {
+      const picked = options.modelOverride
+        ? null
+        : selectGroqApiKey(process.env, Date.now(), triedKeys)
+      if (!options.modelOverride && !picked) break
+
+      const keyModel = picked ? createGroqModelForKey(picked.apiKey) : null
+      const model = options.modelOverride ?? keyModel!.model
+      modelId = keyModel?.modelId ?? 'custom'
+      if (picked) triedKeys.add(picked.apiKey)
+
+      const result = streamText({
+        model,
+        system: buildGenieSystemPrompt(profile, turnStartedAt),
+        messages: modelMessages,
+        tools,
+        stopWhen: stepCountIs(options.maxSteps ?? 8),
+      })
+
+      let attemptText = ''
+      let attemptError: unknown = null
+      streamErrorMessage = null
+
+      for await (const part of result.fullStream) {
+        if (part.type === 'text-delta') {
+          const delta =
+            (part as { text?: string; textDelta?: string }).text ??
+            (part as { text?: string; textDelta?: string }).textDelta ??
+            ''
+          if (delta) {
+            attemptText += delta
+            fullText += delta
+            emit({ type: 'text_delta', delta })
+          }
+        } else if (part.type === 'error') {
+          attemptError = (part as { error?: unknown }).error
+          const msg =
+            attemptError instanceof Error
+              ? attemptError.message
+              : typeof attemptError === 'string'
+                ? attemptError
+                : 'The AI model returned an error while replying.'
+          streamErrorMessage = msg
+          console.error('[genie] stream error part:', msg)
         }
-      } else if (part.type === 'error') {
-        const rawErr = (part as { error?: unknown }).error
-        const msg =
-          rawErr instanceof Error
-            ? rawErr.message
-            : typeof rawErr === 'string'
-              ? rawErr
-              : 'The AI model returned an error while replying.'
-        streamErrorMessage = msg
-        console.error('[genie] stream error part:', msg)
       }
+
+      if (
+        attemptError &&
+        !attemptText &&
+        picked &&
+        isRateLimitError(attemptError) &&
+        attempt + 1 < totalKeys
+      ) {
+        markGroqKeyRateLimited(picked.apiKey, parseRetryAfterMs(attemptError))
+        console.warn(
+          `[genie] Groq key #${picked.index + 1}/${picked.total} rate-limited — rotating to next key.`
+        )
+        continue
+      }
+
+      try {
+        const resolved = await result.usage
+        usage = {
+          inputTokens: resolved.inputTokens,
+          outputTokens: resolved.outputTokens,
+          totalTokens: resolved.totalTokens,
+        }
+      } catch {
+        usage = undefined
+      }
+      break
     }
 
     if (streamErrorMessage && !fullText) {
@@ -548,19 +601,6 @@ export async function streamGenieTurn(
       })
     }
 
-    let usage:
-      | { inputTokens?: number; outputTokens?: number; totalTokens?: number }
-      | undefined
-    try {
-      const resolved = await result.usage
-      usage = {
-        inputTokens: resolved.inputTokens,
-        outputTokens: resolved.outputTokens,
-        totalTokens: resolved.totalTokens,
-      }
-    } catch {
-      usage = undefined
-    }
     emit({
       type: 'suggestions',
       suggestions: buildSuggestionsFromTrace(trace),
@@ -590,11 +630,8 @@ export async function runGenieTurn(
   const turnStartedAt = options.now ?? new Date()
   const trace: ToolTraceRecord[] = []
 
-  const groqConfig = options.modelOverride ? null : getGroqModel()
-  const model = options.modelOverride ?? groqConfig?.model
-  const modelId = groqConfig?.modelId ?? 'custom'
-
-  if (!model) {
+  const totalKeys = options.modelOverride ? 1 : getGroqApiKeys().length
+  if (!options.modelOverride && totalKeys === 0) {
     throw new Error('GROQ_API_KEY is not configured.')
   }
 
@@ -622,26 +659,59 @@ export async function runGenieTurn(
       content: m.content,
     }))
 
-    const result = await generateText({
-      model,
-      system: buildGenieSystemPrompt(profile, turnStartedAt),
-      messages: modelMessages,
-      tools,
-      stopWhen: stepCountIs(options.maxSteps ?? 8),
-    })
+    const triedKeys = new Set<string>()
+    let lastError: unknown = null
 
-    return {
-      text: result.text,
-      trace,
-      modelId,
-      usage: result.usage
-        ? {
-            inputTokens: result.usage.inputTokens,
-            outputTokens: result.usage.outputTokens,
-            totalTokens: result.usage.totalTokens,
-          }
-        : undefined,
+    for (let attempt = 0; attempt < Math.max(1, totalKeys); attempt += 1) {
+      const picked = options.modelOverride
+        ? null
+        : selectGroqApiKey(process.env, Date.now(), triedKeys)
+      if (!options.modelOverride && !picked) break
+
+      const keyModel = picked ? createGroqModelForKey(picked.apiKey) : null
+      const model = options.modelOverride ?? keyModel!.model
+      const modelId = keyModel?.modelId ?? 'custom'
+      if (picked) triedKeys.add(picked.apiKey)
+
+      try {
+        const result = await generateText({
+          model,
+          system: buildGenieSystemPrompt(profile, turnStartedAt),
+          messages: modelMessages,
+          tools,
+          stopWhen: stepCountIs(options.maxSteps ?? 8),
+        })
+
+        return {
+          text: result.text,
+          trace,
+          modelId,
+          usage: result.usage
+            ? {
+                inputTokens: result.usage.inputTokens,
+                outputTokens: result.usage.outputTokens,
+                totalTokens: result.usage.totalTokens,
+              }
+            : undefined,
+        }
+      } catch (error) {
+        lastError = error
+        if (
+          picked &&
+          isRateLimitError(error) &&
+          attempt + 1 < totalKeys
+        ) {
+          markGroqKeyRateLimited(picked.apiKey, parseRetryAfterMs(error))
+          console.warn(
+            `[genie] Groq key #${picked.index + 1}/${picked.total} rate-limited — rotating to next key.`
+          )
+          continue
+        }
+        throw error
+      }
     }
+
+    throw lastError ?? new Error('All configured Groq API keys failed.')
   } finally {
     await session.close()
   }
