@@ -12,12 +12,12 @@ import {
   cancelOrderInputShape,
   getMenuInputShape,
   placeOrderInputShape,
-  previewOrderInputShape,
   searchRestaurantsInputShape,
   trackOrderInputShape,
   updateCartItemInputShape,
 } from '@/lib/mcp/schemas'
 import { getProfile } from '@/lib/services/auth-service'
+import { buildBill } from '@/lib/pricing'
 import type { CartDto } from '@/lib/services/cart-service'
 import type { OrderDto, OrderPreviewDto } from '@/lib/services/order-service'
 import type { SearchRestaurantsResponse } from '@/lib/services/catalog-service'
@@ -130,15 +130,19 @@ function compactPayloadForLlm(
           isOpenNow: r.isOpenNow,
           etaMinutes: r.etaMinutes,
           minDishPrice: r.minDishPrice,
-          dishes: sample.slice(0, 3).map((d) => ({
-            id: d.id,
-            name: d.name,
-            price: d.price,
-            veg: d.vegType,
-            jain: d.jainFriendly,
-            spice: d.spiceLevel,
-            eta: d.etaMinutes,
-          })),
+          dishes: sample.slice(0, 3).map((d) => {
+            const price = typeof d.price === 'number' ? d.price : 0
+            return {
+              id: d.id,
+              name: d.name,
+              price,
+              estTotalWithFees: buildBill([{ price, qty: 1 }]).total,
+              veg: d.vegType,
+              jain: d.jainFriendly,
+              spice: d.spiceLevel,
+              eta: d.etaMinutes,
+            }
+          }),
         }
       }),
       ...(payload.closeMatches ? { closeMatches: payload.closeMatches } : {}),
@@ -159,17 +163,21 @@ function compactPayloadForLlm(
         isOpenNow: r.isOpenNow,
         closedReason: r.closedReason,
       },
-      dishes: dishes.slice(0, 12).map((d) => ({
-        id: d.id,
-        name: d.name,
-        price: d.price,
-        veg: d.vegType,
-        jain: d.jainFriendly,
-        spice: d.spiceLevel,
-        eta: d.etaMinutes,
-        safe: d.safeForUser,
-        ...(d.blockedReason ? { blocked: d.blockedReason } : {}),
-      })),
+      dishes: dishes.slice(0, 12).map((d) => {
+        const price = typeof d.price === 'number' ? d.price : 0
+        return {
+          id: d.id,
+          name: d.name,
+          price,
+          estTotalWithFees: buildBill([{ price, qty: 1 }]).total,
+          veg: d.vegType,
+          jain: d.jainFriendly,
+          spice: d.spiceLevel,
+          eta: d.etaMinutes,
+          safe: d.safeForUser,
+          ...(d.blockedReason ? { blocked: d.blockedReason } : {}),
+        }
+      }),
     }
   }
 
@@ -411,9 +419,22 @@ async function buildMcpAiTools(params: {
     preview_order: tool({
       description:
         'Validate cart and issue a single-use confirmationId valid for 5 minutes. Always call this before ordering and wait for a new user message before calling place_order.',
-      inputSchema: z.object(previewOrderInputShape),
+      inputSchema: z.object({
+        stated_budget: z
+          .number()
+          .int()
+          .positive()
+          .max(100_000)
+          .nullish()
+          .describe('Optional budget limit mentioned by the user in rupees'),
+      }),
       execute: async (args) =>
-        invokeGatedTool('preview_order', args as Record<string, unknown>),
+        invokeGatedTool(
+          'preview_order',
+          args.stated_budget == null
+            ? {}
+            : { stated_budget: args.stated_budget }
+        ),
     }),
     place_order: tool({
       description:

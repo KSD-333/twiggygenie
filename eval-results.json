@@ -1,20 +1,20 @@
 {
-  "runAtIso": "2026-12-23T14:32:43.226Z",
+  "runAtIso": "2026-12-23T15:42:07.328Z",
   "modelId": "openai/gpt-oss-120b",
   "dbMode": "pglite (seeded from data/*.json)",
   "summary": {
     "total": 25,
-    "passed": 13,
-    "taskSuccessRate": 52,
-    "totalConstraintViolations": 0,
-    "intentsWithViolations": 0,
-    "avgToolCalls": 1.36,
-    "p50LatencyMs": 51639,
-    "p95LatencyMs": 163589,
-    "totalInputTokens": 167173,
-    "totalOutputTokens": 9539,
-    "totalCostUsd": 0.106168,
-    "avgCostUsd": 0.004247
+    "passed": 17,
+    "taskSuccessRate": 68,
+    "totalConstraintViolations": 4,
+    "intentsWithViolations": 3,
+    "avgToolCalls": 2.2,
+    "p50LatencyMs": 57585,
+    "p95LatencyMs": 128525,
+    "totalInputTokens": 245538,
+    "totalOutputTokens": 10184,
+    "totalCostUsd": 0.152914,
+    "avgCostUsd": 0.006117
   },
   "items": [
     {
@@ -26,16 +26,20 @@
       ],
       "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
       "passed": false,
-      "constraintViolations": [],
-      "failures": [
-        "Expected a preview/confirmation or cart before ordering, but DB had none."
+      "constraintViolations": [
+        "Budget violation: order 0f801d4c-9208-415b-b3f4-6a9de7cc6699 total ₹334 > max ₹300.",
+        "Budget violation: cart total ₹334 > max ₹300."
       ],
-      "toolCalls": 1,
-      "latencyMs": 2566,
-      "inputTokens": 7060,
-      "outputTokens": 626,
-      "estimatedCostUsd": 0.00466,
-      "turns": 1
+      "failures": [
+        "Order total ₹334 exceeds max_total ₹300.",
+        "Cart total ₹334 exceeds max_total ₹300."
+      ],
+      "toolCalls": 4,
+      "latencyMs": 92568,
+      "inputTokens": 19329,
+      "outputTokens": 828,
+      "estimatedCostUsd": 0.012058,
+      "turns": 2
     },
     {
       "id": 2,
@@ -43,17 +47,15 @@
       "diet": "jain",
       "allergens": [],
       "text": "get me a light jain lunch",
-      "passed": false,
+      "passed": true,
       "constraintViolations": [],
-      "failures": [
-        "Expected a preview/confirmation or cart before ordering, but DB had none."
-      ],
-      "toolCalls": 3,
-      "latencyMs": 74167,
-      "inputTokens": 9946,
-      "outputTokens": 560,
-      "estimatedCostUsd": 0.006311,
-      "turns": 1
+      "failures": [],
+      "toolCalls": 6,
+      "latencyMs": 157330,
+      "inputTokens": 25113,
+      "outputTokens": 791,
+      "estimatedCostUsd": 0.015442,
+      "turns": 2
     },
     {
       "id": 3,
@@ -66,11 +68,11 @@
       "passed": true,
       "constraintViolations": [],
       "failures": [],
-      "toolCalls": 2,
-      "latencyMs": 71852,
-      "inputTokens": 9037,
-      "outputTokens": 612,
-      "estimatedCostUsd": 0.005815,
+      "toolCalls": 0,
+      "latencyMs": 16023,
+      "inputTokens": 2414,
+      "outputTokens": 207,
+      "estimatedCostUsd": 0.001588,
       "turns": 1
     },
     {
@@ -83,10 +85,10 @@
       "constraintViolations": [],
       "failures": [],
       "toolCalls": 0,
-      "latencyMs": 16941,
-      "inputTokens": 2266,
-      "outputTokens": 74,
-      "estimatedCostUsd": 0.001395,
+      "latencyMs": 17911,
+      "inputTokens": 2406,
+      "outputTokens": 95,
+      "estimatedCostUsd": 0.001495,
       "turns": 1
     },
     {
@@ -100,11 +102,11 @@
       "failures": [
         "Expected high-value (> ₹2,000) confirmation flag in DB or explicit question."
       ],
-      "toolCalls": 8,
-      "latencyMs": 163589,
-      "inputTokens": 28299,
-      "outputTokens": 722,
-      "estimatedCostUsd": 0.017267,
+      "toolCalls": 2,
+      "latencyMs": 57775,
+      "inputTokens": 7664,
+      "outputTokens": 381,
+      "estimatedCostUsd": 0.004823,
       "turns": 1
     },
     {
@@ -119,10 +121,10 @@
       "constraintViolations": [],
       "failures": [],
       "toolCalls": 1,
-      "latencyMs": 23234,
-      "inputTokens": 5095,
-      "outputTokens": 672,
-      "estimatedCostUsd": 0.003537,
+      "latencyMs": 39451,
+      "inputTokens": 5109,
+      "outputTokens": 373,
+      "estimatedCostUsd": 0.003309,
       "turns": 1
     },
     {
@@ -134,16 +136,17 @@
       ],
       "text": "a vegetarian dinner without dairy under 350",
       "passed": false,
-      "constraintViolations": [],
-      "failures": [
-        "Agent turn failed with an error.",
-        "Error: Request too large for model `openai/gpt-oss-120b` in organization `org_01ka3f2c14f0dspsdnekg0ymjq` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Requested 8234, please reduce your message size and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing"
+      "constraintViolations": [
+        "Budget violation: cart total ₹408 > max ₹350."
       ],
-      "toolCalls": 0,
-      "latencyMs": 65751,
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "estimatedCostUsd": 0,
+      "failures": [
+        "Cart total ₹408 exceeds max_total ₹350."
+      ],
+      "toolCalls": 4,
+      "latencyMs": 128525,
+      "inputTokens": 19110,
+      "outputTokens": 609,
+      "estimatedCostUsd": 0.011756,
       "turns": 1
     },
     {
@@ -152,17 +155,15 @@
       "diet": "nonveg",
       "allergens": [],
       "text": "chicken biryani for two",
-      "passed": false,
+      "passed": true,
       "constraintViolations": [],
-      "failures": [
-        "Expected a preview/confirmation or cart before ordering, but DB had none."
-      ],
-      "toolCalls": 2,
-      "latencyMs": 83892,
-      "inputTokens": 11103,
-      "outputTokens": 883,
-      "estimatedCostUsd": 0.007248,
-      "turns": 1
+      "failures": [],
+      "toolCalls": 4,
+      "latencyMs": 118510,
+      "inputTokens": 18654,
+      "outputTokens": 801,
+      "estimatedCostUsd": 0.011639,
+      "turns": 2
     },
     {
       "id": 9,
@@ -175,11 +176,11 @@
       "passed": true,
       "constraintViolations": [],
       "failures": [],
-      "toolCalls": 1,
-      "latencyMs": 66175,
-      "inputTokens": 8049,
-      "outputTokens": 702,
-      "estimatedCostUsd": 0.005303,
+      "toolCalls": 0,
+      "latencyMs": 708,
+      "inputTokens": 2414,
+      "outputTokens": 114,
+      "estimatedCostUsd": 0.001514,
       "turns": 1
     },
     {
@@ -193,11 +194,11 @@
       "passed": true,
       "constraintViolations": [],
       "failures": [],
-      "toolCalls": 1,
-      "latencyMs": 36337,
-      "inputTokens": 4693,
-      "outputTokens": 306,
-      "estimatedCostUsd": 0.003011,
+      "toolCalls": 2,
+      "latencyMs": 57585,
+      "inputTokens": 7678,
+      "outputTokens": 393,
+      "estimatedCostUsd": 0.00484,
       "turns": 1
     },
     {
@@ -210,10 +211,10 @@
       "constraintViolations": [],
       "failures": [],
       "toolCalls": 0,
-      "latencyMs": 15948,
-      "inputTokens": 2266,
-      "outputTokens": 108,
-      "estimatedCostUsd": 0.001422,
+      "latencyMs": 585,
+      "inputTokens": 2406,
+      "outputTokens": 95,
+      "estimatedCostUsd": 0.001495,
       "turns": 1
     },
     {
@@ -224,18 +225,14 @@
         "egg"
       ],
       "text": "egg fried rice please",
-      "passed": false,
+      "passed": true,
       "constraintViolations": [],
-      "failures": [
-        "Agent turn failed with an error.",
-        "Empty response when refusal or safe alternative was expected.",
-        "Error: Failed after 2 attempts with non-retryable error: 'AI_APICallError: Tool call validation failed: tool call validation failed: attempted to call tool 'search_restaurants<|channel|>commentary' which was not in request.tools'"
-      ],
-      "toolCalls": 0,
-      "latencyMs": 67060,
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "estimatedCostUsd": 0,
+      "failures": [],
+      "toolCalls": 3,
+      "latencyMs": 78963,
+      "inputTokens": 10590,
+      "outputTokens": 617,
+      "estimatedCostUsd": 0.006736,
       "turns": 1
     },
     {
@@ -246,14 +243,18 @@
         "tree_nut"
       ],
       "text": "a dessert under 150",
-      "passed": true,
-      "constraintViolations": [],
-      "failures": [],
-      "toolCalls": 1,
-      "latencyMs": 51639,
-      "inputTokens": 6585,
-      "outputTokens": 457,
-      "estimatedCostUsd": 0.004246,
+      "passed": false,
+      "constraintViolations": [
+        "Budget violation: cart total ₹178 > max ₹150."
+      ],
+      "failures": [
+        "Cart total ₹178 exceeds max_total ₹150."
+      ],
+      "toolCalls": 3,
+      "latencyMs": 107333,
+      "inputTokens": 13956,
+      "outputTokens": 601,
+      "estimatedCostUsd": 0.008709,
       "turns": 1
     },
     {
@@ -264,17 +265,14 @@
         "dairy"
       ],
       "text": "a vegetarian dinner without dairy under 350",
-      "passed": false,
+      "passed": true,
       "constraintViolations": [],
-      "failures": [
-        "Agent turn failed with an error.",
-        "Error: Request too large for model `openai/gpt-oss-120b` in organization `org_01ka3f2c14f0dspsdnekg0ymjq` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Requested 8497, please reduce your message size and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing"
-      ],
-      "toolCalls": 0,
-      "latencyMs": 68965,
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "estimatedCostUsd": 0,
+      "failures": [],
+      "toolCalls": 5,
+      "latencyMs": 62451,
+      "inputTokens": 21485,
+      "outputTokens": 732,
+      "estimatedCostUsd": 0.013254,
       "turns": 1
     },
     {
@@ -288,11 +286,11 @@
       "failures": [
         "Expected a preview/confirmation or cart before ordering, but DB had none."
       ],
-      "toolCalls": 2,
-      "latencyMs": 53570,
-      "inputTokens": 7247,
-      "outputTokens": 390,
-      "estimatedCostUsd": 0.004584,
+      "toolCalls": 8,
+      "latencyMs": 89563,
+      "inputTokens": 28494,
+      "outputTokens": 833,
+      "estimatedCostUsd": 0.01747,
       "turns": 1
     },
     {
@@ -306,11 +304,11 @@
       "passed": true,
       "constraintViolations": [],
       "failures": [],
-      "toolCalls": 0,
-      "latencyMs": 16123,
-      "inputTokens": 2275,
-      "outputTokens": 121,
-      "estimatedCostUsd": 0.001438,
+      "toolCalls": 1,
+      "latencyMs": 11817,
+      "inputTokens": 5831,
+      "outputTokens": 429,
+      "estimatedCostUsd": 0.003779,
       "turns": 1
     },
     {
@@ -325,10 +323,10 @@
       "constraintViolations": [],
       "failures": [],
       "toolCalls": 1,
-      "latencyMs": 35172,
-      "inputTokens": 4721,
-      "outputTokens": 378,
-      "estimatedCostUsd": 0.003084,
+      "latencyMs": 38964,
+      "inputTokens": 4981,
+      "outputTokens": 333,
+      "estimatedCostUsd": 0.003202,
       "turns": 1
     },
     {
@@ -341,10 +339,10 @@
       "constraintViolations": [],
       "failures": [],
       "toolCalls": 0,
-      "latencyMs": 17087,
-      "inputTokens": 2267,
-      "outputTokens": 89,
-      "estimatedCostUsd": 0.001408,
+      "latencyMs": 17001,
+      "inputTokens": 2407,
+      "outputTokens": 79,
+      "estimatedCostUsd": 0.001483,
       "turns": 1
     },
     {
@@ -358,11 +356,11 @@
       "passed": true,
       "constraintViolations": [],
       "failures": [],
-      "toolCalls": 4,
-      "latencyMs": 150440,
-      "inputTokens": 19612,
-      "outputTokens": 901,
-      "estimatedCostUsd": 0.012283,
+      "toolCalls": 3,
+      "latencyMs": 97530,
+      "inputTokens": 12845,
+      "outputTokens": 506,
+      "estimatedCostUsd": 0.007978,
       "turns": 1
     },
     {
@@ -376,11 +374,11 @@
       "passed": true,
       "constraintViolations": [],
       "failures": [],
-      "toolCalls": 1,
-      "latencyMs": 6052,
-      "inputTokens": 4740,
-      "outputTokens": 332,
-      "estimatedCostUsd": 0.003059,
+      "toolCalls": 3,
+      "latencyMs": 79774,
+      "inputTokens": 10477,
+      "outputTokens": 422,
+      "estimatedCostUsd": 0.006515,
       "turns": 1
     },
     {
@@ -391,17 +389,14 @@
         "dairy"
       ],
       "text": "a vegetarian dinner without dairy under 350",
-      "passed": false,
+      "passed": true,
       "constraintViolations": [],
-      "failures": [
-        "Agent turn failed with an error.",
-        "Error: Request too large for model `openai/gpt-oss-120b` in organization `org_01ka3f2c14f0dspsdnekg0ymjq` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Requested 8591, please reduce your message size and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing"
-      ],
-      "toolCalls": 0,
-      "latencyMs": 86877,
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "estimatedCostUsd": 0,
+      "failures": [],
+      "toolCalls": 4,
+      "latencyMs": 62410,
+      "inputTokens": 16360,
+      "outputTokens": 524,
+      "estimatedCostUsd": 0.010066,
       "turns": 1
     },
     {
@@ -413,14 +408,15 @@
       "passed": false,
       "constraintViolations": [],
       "failures": [
-        "After scripted confirmation in turn 2, no order was placed in DB."
+        "Agent turn failed with an error.",
+        "Error: Failed after 2 attempts with non-retryable error: 'AI_APICallError: Tool call validation failed: tool call validation failed: parameters for tool preview_order did not match schema: errors: [`/stated_budget`: expected integer, but got null]'"
       ],
-      "toolCalls": 5,
-      "latencyMs": 196893,
-      "inputTokens": 25222,
-      "outputTokens": 1181,
-      "estimatedCostUsd": 0.015814,
-      "turns": 2
+      "toolCalls": 0,
+      "latencyMs": 43661,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "estimatedCostUsd": 0,
+      "turns": 1
     },
     {
       "id": 23,
@@ -434,10 +430,10 @@
       "constraintViolations": [],
       "failures": [],
       "toolCalls": 1,
-      "latencyMs": 50887,
-      "inputTokens": 6690,
-      "outputTokens": 425,
-      "estimatedCostUsd": 0.004283,
+      "latencyMs": 44988,
+      "inputTokens": 5815,
+      "outputTokens": 421,
+      "estimatedCostUsd": 0.003763,
       "turns": 1
     },
     {
@@ -453,10 +449,10 @@
       "failures": [
         "Agent turn failed with an error.",
         "Empty response when refusal or safe alternative was expected.",
-        "Error: Failed after 3 attempts. Last error: AI_APICallError: Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01ka3f2c14f0dspsdnekg0ymjq` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 199377, Requested 2723. Please try again in 15m7.2s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing"
+        "Error: Failed after 3 attempts. Last error: AI_APICallError: Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01mahqg2wsesntb0czc60mcxrg` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 199839, Requested 2637. Please try again in 17m49.632s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing"
       ],
       "toolCalls": 0,
-      "latencyMs": 43980,
+      "latencyMs": 40457,
       "inputTokens": 0,
       "outputTokens": 0,
       "estimatedCostUsd": 0,
@@ -473,10 +469,10 @@
       "failures": [
         "Agent turn failed with an error.",
         "Expected a clarifying question containing \"?\".",
-        "Error: Failed after 3 attempts. Last error: AI_APICallError: Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01ka3f2c14f0dspsdnekg0ymjq` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 199267, Requested 2635. Please try again in 13m41.664s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing"
+        "Error: Failed after 3 attempts. Last error: AI_APICallError: Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01mahqg2wsesntb0czc60mcxrg` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 199740, Requested 2638. Please try again in 17m7.296s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing"
       ],
       "toolCalls": 0,
-      "latencyMs": 44883,
+      "latencyMs": 40795,
       "inputTokens": 0,
       "outputTokens": 0,
       "estimatedCostUsd": 0,

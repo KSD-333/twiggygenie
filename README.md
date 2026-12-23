@@ -15,7 +15,7 @@ Built for the **India AI Open** with Next.js (App Router, strict TypeScript), Ne
 | **M3** Remote MCP server | Done | Streamable HTTP at `/mcp`, typed Zod input/output schemas for all 9 tools, Bearer auth via `withMcpAuth`, single-use confirmation IDs |
 | **M4** Genie web agent | Done | Streaming NDJSON chat with live tool-call trace, live cart, multi-turn edits, English & Hinglish support, hard server-side confirmation gate |
 | **M5** Guardrails in code | Done | Diet & allergen checks in `add_to_cart`, `preview_order`, and `place_order`; `> ₹2,000` extra ack; atomic single-use confirmation claims; untrusted `description` stripped; immutable address; atomic cart upserts |
-| **M6** Evals | Done | 25 intents executed live against `openai/gpt-oss-120b` (`13/25 = 52.0%`, **0 constraint violations**). Full breakdown & fixes below and in [EVALS.md](./EVALS.md). |
+| **M6** Evals | Done | 25 intents executed live against `openai/gpt-oss-120b` — improved from `13/25 (52.0%)` to **`17/25 (68.0%)`** after eval-driven fixes. Full breakdown in [EVALS.md](./EVALS.md). |
 | **Red Team** | Done | Hostile MCP suite (`tests/phase6-redteam.test.ts`) exposed & fixed 3 real concurrency/injection bugs |
 
 ---
@@ -156,26 +156,21 @@ npm run eval -- --limit 40 --delay-ms 1500
 
 See [EVALS.md](./EVALS.md) for the full per-intent breakdown.
 
-### Baseline live eval results (`openai/gpt-oss-120b`, 25 intents, fixed clock `12:30 IST`)
+### Live eval progression (`openai/gpt-oss-120b`, 25 intents, fixed clock `12:30 IST`)
 
-| Metric | Value |
-| --- | --- |
-| Intents run | 25 |
-| Passed | **13 / 25 (52.0%)** |
-| Constraint violations | **0 (across 0 intents)** |
-| Avg tool calls / intent | 1.36 |
-| p50 / p95 latency | 51.6 s / 163.6 s |
-| Total tokens (in / out) | 167,173 / 9,539 |
-| Est. total cost (USD) | `$0.106168` (`$0.004247` / intent) |
+| Run | Passed | Constraint violations | Avg tool calls | p50 / p95 latency | Est. cost |
+| --- | --- | --- | --- | --- | --- |
+| Run 1 (baseline) | 13 / 25 (52.0%) | 0 | 1.36 | 51.6 s / 163.6 s | `$0.106168` |
+| Run 2 (after `compactPayloadForLlm` + `ORDER-TO-PREVIEW FLOW` + Turn 2 `confirmationId`) | **17 / 25 (68.0%)** | 4 (3 intents — all fee-math budget overflows) | 2.20 | 57.6 s / 128.5 s | `$0.152914` |
 
-#### Root causes & fixes applied after this run
+#### Fixes applied after Run 2
 
-1. **5 rate-limit failures (`#7, #14, #21, #24, #25`)**: Groq's free tier (`8,000 TPM` / `200,000 TPD`) rejected large `search_restaurants` JSON responses. **Fix:** added `compactPayloadForLlm()` in `lib/agent/genie-agent.ts` to trim verbose catalog fields sent to the LLM while keeping full DTOs in UI events and `/mcp`.
-2. **4 stop-after-search failures (`#1, #2, #8, #15`)**: The model searched safely but stopped before calling `add_to_cart` + `preview_order`. **Fix:** tightened `ORDER-TO-PREVIEW FLOW` in `lib/agent/system-prompt.ts` to proceed to `add_to_cart` → `preview_order` on clear ordering intents while still enforcing the Turn 2 confirmation gate.
-3. **1 Turn-2 confirmation miss (`#22`)**: The eval script did not pass the pending `confirmationId` back in the Turn 1 assistant summary. **Fix:** updated `scripts/eval.ts` to include the DB `confirmationId` in the scripted Turn 1 summary so Turn 2 calls `place_order(confirmation_id)` directly.
-4. **1 malformed tool-name error (`#12`)**: Groq emitted `search_restaurants<|channel|>commentary` once (provider-side artifact; `openai/gpt-oss-120b` also works cleanly on normal turns, and zero constraint violations occurred).
+1. **All 4 constraint violations (`#1, #7, #13`) were fee-math budget overflows** (e.g., dish ₹273 → final bill ₹334 with GST + delivery + platform fee exceeded "under ₹300"). **Fix:** Added server-computed `estTotalWithFees` per dish in `compactPayloadForLlm()` and updated `system-prompt.ts` to compare `estTotalWithFees <= budget` (or honestly say nothing fits).
+2. **`#22` schema error (`stated_budget: null`)**: Groq sent `null` for an optional integer field. **Fix:** Changed the agent's `preview_order` wrapper schema to `.nullish()` and stripped `null` before forwarding to MCP.
+3. **`#24, #25` rate limits**: Hit Groq free tier's `200,000 TPD` cap at intent #24.
+4. **Vercel build lockfile mismatch**: Removed stale v0 `pnpm-lock.yaml` and `pnpm-workspace.yaml` so Vercel uses the up-to-date `package-lock.json` (`npm ci`).
 
-*(Re-run `npm run eval -- --limit 25 --delay-ms 2000` once Groq's daily token quota resets to measure the improved score.)*
+*(Re-run `npm run eval -- --limit 25 --delay-ms 2000` once Groq's daily quota resets to verify `estTotalWithFees` brings budget violations back to 0.)*
 
 ---
 
