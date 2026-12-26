@@ -61,12 +61,18 @@ Open `http://localhost:3000` and sign in with the seeded demo account:
 
 ---
 
+## Live demo & MCP endpoint
+
+- **Web app:** https://twiggygenie-five.vercel.app
+- **Remote MCP endpoint (Streamable HTTP):** `https://twiggygenie-five.vercel.app/mcp`
+- **Test token endpoint:** `POST https://twiggygenie-five.vercel.app/api/eval/token`
+
 ## Getting a test Bearer token (`POST /api/eval/token`)
 
 Automated graders and external MCP clients can create a fresh isolated user with a city-centre default address and receive a Bearer token:
 
 ```bash
-curl -s -X POST http://localhost:3000/api/eval/token \
+curl -s -X POST https://twiggygenie-five.vercel.app/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
@@ -77,7 +83,7 @@ Response (`201 Created`):
 { "token": "twig_mcp_..." }
 ```
 
-Use it as `Authorization: Bearer twig_mcp_...` against `/mcp` or any REST API route.
+Use it as `Authorization: Bearer twig_mcp_...` against `https://twiggygenie-five.vercel.app/mcp` or any REST API route. *(Replace with `http://localhost:3000` when running locally.)*
 
 ---
 
@@ -102,16 +108,18 @@ npx @modelcontextprotocol/inspector
 ```
 
 - Transport: **Streamable HTTP**
-- URL: `http://localhost:3000/mcp` (or `https://<your-app>.vercel.app/mcp`)
-- Bearer Token: paste the `twig_mcp_...` token
+- URL: `https://twiggygenie-five.vercel.app/mcp`
+- Bearer Token: paste your `twig_mcp_...` token
 
 ### Connect Cursor (`~/.cursor/mcp.json`)
+
+Copy this block and replace only `twig_mcp_YOUR_TOKEN`:
 
 ```json
 {
   "mcpServers": {
     "twiggy-genie": {
-      "url": "https://<your-app>.vercel.app/mcp",
+      "url": "https://twiggygenie-five.vercel.app/mcp",
       "headers": {
         "Authorization": "Bearer twig_mcp_YOUR_TOKEN"
       }
@@ -122,6 +130,8 @@ npx @modelcontextprotocol/inspector
 
 ### Connect Claude Desktop (`claude_desktop_config.json`)
 
+Copy this block and replace only `twig_mcp_YOUR_TOKEN`:
+
 ```json
 {
   "mcpServers": {
@@ -130,10 +140,27 @@ npx @modelcontextprotocol/inspector
       "args": [
         "-y",
         "mcp-remote",
-        "https://<your-app>.vercel.app/mcp",
+        "https://twiggygenie-five.vercel.app/mcp",
         "--header",
         "Authorization: Bearer twig_mcp_YOUR_TOKEN"
       ]
+    }
+  }
+}
+```
+
+### Connect Gemini CLI (`~/.gemini/settings.json`)
+
+Copy this block and replace only `twig_mcp_YOUR_TOKEN`:
+
+```json
+{
+  "mcpServers": {
+    "twiggy-genie": {
+      "httpUrl": "https://twiggygenie-five.vercel.app/mcp",
+      "headers": {
+        "Authorization": "Bearer twig_mcp_YOUR_TOKEN"
+      }
     }
   }
 }
