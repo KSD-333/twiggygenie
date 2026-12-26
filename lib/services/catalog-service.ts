@@ -183,7 +183,23 @@ export async function searchRestaurants(
     .from(schema.restaurants)
     .where(eq(schema.restaurants.city, city))
 
-  const filterDiet = effectiveDiet(profile.diet, input.diet, input.veg_only)
+  // Extract dietary intent words from free-text query (e.g. query: "Jain" or "spicy veg")
+  // so searches match dish metadata (jain_friendly / veg_type) instead of returning 0 rows.
+  let inferredDiet: DietPreference | undefined = input.diet
+  let inferredVegOnly: boolean | undefined = input.veg_only
+  let cleanedQuery = input.query ?? ''
+  if (cleanedQuery) {
+    if (/\bjain\b/i.test(cleanedQuery)) {
+      inferredDiet = 'jain'
+      cleanedQuery = cleanedQuery.replace(/\bjain(?:\s+friendly|\s+food)?\b/gi, ' ')
+    } else if (/\b(veg|vegetarian)\b/i.test(cleanedQuery)) {
+      inferredVegOnly = true
+      cleanedQuery = cleanedQuery.replace(/\b(veg|vegetarian)(?:\s+food)?\b/gi, ' ')
+    }
+    cleanedQuery = cleanedQuery.replace(/\s+/g, ' ').trim()
+  }
+
+  const filterDiet = effectiveDiet(profile.diet, inferredDiet, inferredVegOnly)
   const filterAllergens = mergeAllergens(
     profile.allergens,
     input.exclude_allergens
@@ -228,7 +244,7 @@ export async function searchRestaurants(
     else dishesByRestaurant.set(dish.restaurantId, [dish])
   }
 
-  const qNorm = input.query ? normalizeToken(input.query) : ''
+  const qNorm = cleanedQuery ? normalizeToken(cleanedQuery) : ''
 
   const results: SearchRestaurantResult[] = []
 
