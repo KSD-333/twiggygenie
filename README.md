@@ -178,7 +178,7 @@ npm run typecheck
 npm test
 
 # Run live LLM eval harness over data/intents.json (requires GROQ_API_KEY)
-npm run eval -- --limit 40 --delay-ms 1500
+npm run eval -- --limit 20 --delay-ms 1500
 ```
 
 See [EVALS.md](./EVALS.md) for the full per-intent breakdown.
